@@ -488,8 +488,14 @@ caml_runtime_events_read_poll(struct caml_runtime_events_cursor *cursor,
     do {
       uint64_t buf[RUNTIME_EVENTS_MAX_MSG_LENGTH];
       uint64_t ring_mask, header, msg_length, ring_masked_pos;
-      ring_head = atomic_load_acquire(&runtime_events_buffer_header->ring_head);
       ring_tail = atomic_load_acquire(&runtime_events_buffer_header->ring_tail);
+      ring_head = atomic_load_acquire(&runtime_events_buffer_header->ring_head);
+
+      if (ring_tail > ring_head
+          && ring_tail - ring_head > cursor->metadata.ring_size_elements) {
+        atomic_store(&cursor->cursor_in_poll, 0);
+        return E_CORRUPT_STREAM;
+      }
 
       if (ring_head > cursor->current_positions[domain_num]) {
         if (cursor->lost_events) {

@@ -119,6 +119,22 @@
       (* restore metadata header, so we have a valid ring again *)
       write_metadata_header 0 1L (* version *);
 
+      let word i = Bytes.get_int64_ne (Bytes.of_string original) (i * 8) in
+      let ring_size_bytes = Int64.to_int (word 3)
+      and headers_offset = Int64.to_int (word 5)
+      and data_offset = Int64.to_int (word 6) in
+      let internal = Int64.shift_left 1L 54 in
+      for i = 0 to 7 do Bytes.set_int64_ne buf (i * 8) internal done;
+      for block = 0 to ring_size_bytes / Bytes.length buf - 1 do
+        write_metadata_header (data_offset + block * Bytes.length buf) internal
+      done;
+      write_metadata_header headers_offset 0L;
+      write_metadata_header (headers_offset + 8) (Int64.shift_left 1L 40);
+      begin match parse path_pid with
+      | exception Failure msg -> assert (msg = "Runtime_events: corrupt stream")
+      | _ -> assert false
+      end;
+
       for is_runtime = 0 to 1 do
         for event_type = 0 to 15 (* event type is 4 bits *) do
           for event_id = 0 to 64 (* event_id is 13 bits, but not all used yet *) do
